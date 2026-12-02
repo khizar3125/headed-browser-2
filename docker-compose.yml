@@ -1,0 +1,24 @@
+services:
+  chrome:
+    build: .
+    container_name: chrome-automation
+    init: true
+    shm_size: 2g
+    ports:
+      - "6080:6080"   # noVNC  -> open in your browser: http://localhost:6080/vnc.html
+      - "5900:5900"   # VNC (optional, for VNC clients)
+      - "9222:9222"   # Chrome DevTools Protocol (automation)
+    environment:
+      - RESOLUTION=1920x1080x24
+      - RECORD=1
+      - BLOCK_IMAGES=0
+      - DEVICE=${DEVICE:-desktop-linux}
+    volumes:
+      - ./data/recordings:/data/recordings
+      - ./tasks:/app/tasks
+      - ./core:/app/core
+      - chrome_profile:/data/chrome-profile
+    restart: unless-stopped
+
+volumes:
+  chrome_profile:

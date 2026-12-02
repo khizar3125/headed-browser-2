@@ -1,0 +1,10 @@
+patchright>=1.49
+requests>=2.31
+python-dotenv>=1.0
+# CAPTCHA solvers (local, free — added Dec 2026, local copy only)
+ddddocr>=1.5          # image-text OCR for bot.ocr_captcha() (onnxruntime + Pillow)
+faster-whisper>=1.0   # reCAPTCHA audio transcription, tiny model, CPU int8
+av==13.1.0            # PINNED: faster-whisper 1.2.1 crashes with av>=14
+                      # (av.open() metadata_errors kwarg removed); 13.1.0 works
+python-xlib>=0.33     # real X11 pointer (XTest) — visible cursor follows the
+                      # bot's mouse in recordings (Fix 16, human feel)

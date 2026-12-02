@@ -1,0 +1,15 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>mock bframe</title></head>
+<body>
+<!-- LOCAL MOCK of a reCAPTCHA audio challenge frame (same origin, test only) -->
+<button id="recaptcha-audio-button">Audio challenge</button>
+<audio id="audio-source" src="/digits_3729.mp3" controls></audio>
+<br>
+<input id="audio-response" type="text">
+<button id="recaptcha-verify-button" onclick="
+  const v = document.getElementById('audio-response').value;
+  const t = parent.document.querySelector('textarea[name=g-recaptcha-response]');
+  if (v === '3729') { t.value = 'mock-token-123'; document.body.innerHTML = '<b>SOLVED</b>'; }
+  else { t.value = ''; }
+">Verify</button>
+<button id="recaptcha-reload-button">Reload</button>
+</body></html>

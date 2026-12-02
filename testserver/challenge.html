@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Human Verification</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',system-ui,sans-serif}
+  body{background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);
+       min-height:100vh;display:flex;align-items:center;justify-content:center}
+  .widget{width:400px;background:#fff;border-radius:14px;overflow:hidden;
+          box-shadow:0 24px 80px rgba(0,0,0,.55)}
+  .hdr{background:linear-gradient(90deg,#2563eb,#7c3aed);color:#fff;padding:18px 22px;
+       display:flex;align-items:center;gap:12px}
+  .hdr svg{flex-shrink:0}
+  .hdr h1{font-size:17px;font-weight:600}
+  .hdr p{font-size:12px;opacity:.85;margin-top:2px}
+  .body{padding:20px 22px}
+  .label{font-size:14px;color:#374151;margin-bottom:12px;font-weight:500}
+  #grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .tile{aspect-ratio:1;border-radius:10px;cursor:pointer;position:relative;
+        display:flex;align-items:center;justify-content:center;user-select:none;
+        border:3px solid transparent;transition:transform .15s,border-color .15s;
+        overflow:hidden}
+  .tile:hover{transform:scale(1.04)}
+  .tile.sel{border-color:#2563eb}
+  .tile.sel::after{content:'✓';position:absolute;top:6px;right:8px;font-size:20px;
+        color:#fff;font-weight:800;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+  .foot{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;
+        background:#f9fafb;border-top:1px solid #e5e7eb}
+  .foot .icons{display:flex;gap:14px;color:#6b7280;font-size:18px;cursor:pointer}
+  .btn{background:#2563eb;color:#fff;border:none;padding:10px 26px;border-radius:8px;
+       font-size:14px;font-weight:600;cursor:pointer;transition:background .15s}
+  .btn:hover{background:#1d4ed8}
+  #result{position:absolute;inset:0;background:rgba(255,255,255,.97);display:none;
+          flex-direction:column;align-items:center;justify-content:center;gap:12px;
+          animation:pop .4s ease}
+  #result.show{display:flex}
+  #result .big{font-size:54px}
+  #result h2{color:#059669;font-size:22px}
+  @keyframes pop{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+  .wrap{position:relative}
+  .b1{background:linear-gradient(135deg,#fbbf24,#f59e0b)}
+  .b2{background:linear-gradient(135deg,#93c5fd,#3b82f6)}
+  .b3{background:linear-gradient(135deg,#86efac,#22c55e)}
+  .b4{background:linear-gradient(135deg,#fda4af,#f43f5e)}
+  .b5{background:linear-gradient(135deg,#d8b4fe,#a855f7)}
+  .b6{background:linear-gradient(135deg,#fdba74,#fb923c)}
+  .b7{background:linear-gradient(135deg,#99f6e4,#14b8a6)}
+  .b8{background:linear-gradient(135deg,#fde68a,#eab308)}
+  .b9{background:linear-gradient(135deg,#bfdbfe,#60a5fa)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="widget">
+    <div class="hdr">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2L4 5v6c0 5.25 3.4 10.15 8 11 4.6-.85 8-5.75 8-11V5l-8-3z"
+              fill="#fff" opacity=".95"/>
+        <path d="M9.5 12l2 2 3.5-4" stroke="#2563eb" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </svg>
+      <div><h1>Verify you are human</h1><p>Complete this quick check to continue</p></div>
+    </div>
+    <div class="body">
+      <div class="label">Select all images with <b>ducks</b></div>
+      <div id="grid"></div>
+    </div>
+    <div class="foot">
+      <div class="icons"><span title="Refresh">⟳</span><span title="Audio">🔊</span><span title="Info">ℹ</span></div>
+      <button class="btn" id="submit" onclick="check()">Verify</button>
+    </div>
+  </div>
+  <div id="result">
+    <div class="big">✅</div>
+    <h2>Verification complete</h2>
+    <p style="color:#6b7280;font-size:14px">Redirecting you safely…</p>
+  </div>
+</div>
+<script>
+const types=['D','C','C','C','D','C','C','C','D'];
+const bgs=['b1','b2','b3','b4','b5','b6','b7','b8','b9'];
+const duckSVG='<svg viewBox="0 0 100 100" width="64"><ellipse cx="45" cy="62" rx="30" ry="22" fill="#fff" opacity=".9"/><ellipse cx="45" cy="62" rx="24" ry="17" fill="#fde047"/><circle cx="71" cy="38" r="15" fill="#fde047"/><polygon points="84,36 100,40 84,45" fill="#f97316"/><circle cx="75" cy="34" r="2.6" fill="#1f2937"/></svg>';
+const catSVG='<svg viewBox="0 0 100 100" width="64"><ellipse cx="50" cy="64" rx="28" ry="21" fill="#94a3b8"/><circle cx="50" cy="38" r="17" fill="#94a3b8"/><polygon points="35,27 40,9 48,25" fill="#94a3b8"/><polygon points="65,27 60,9 52,25" fill="#94a3b8"/><circle cx="44" cy="37" r="2.6" fill="#111"/><circle cx="56" cy="37" r="2.6" fill="#111"/><polygon points="48,43 50,47 52,43" fill="#f472b6"/></svg>';
+const g=document.getElementById('grid');
+types.forEach((t,i)=>{
+  const d=document.createElement('div');
+  d.className='tile '+bgs[i]; d.dataset.type=t; d.dataset.idx=i;
+  d.innerHTML=t==='D'?duckSVG:catSVG;
+  d.onclick=()=>d.classList.toggle('sel');
+  g.appendChild(d);
+});
+function check(){
+  const sel=[...document.querySelectorAll('.tile.sel')].map(t=>t.dataset.type);
+  const r=document.getElementById('result');
+  if(sel.length===3&&sel.every(t=>t==='D')){ r.classList.add('show'); }
+  else{
+    document.querySelectorAll('.tile.sel').forEach(t=>t.classList.remove('sel'));
+    document.querySelector('.label').innerHTML='<span style="color:#dc2626">✗ Not quite — try again</span>';
+  }
+}
+</script>
+</body>
+</html>

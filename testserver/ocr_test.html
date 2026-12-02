@@ -1,0 +1,11 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>OCR test</title></head>
+<body style="font-family:sans-serif;padding:40px">
+<h2>Enter the code shown</h2>
+<img id="captcha-img" src="ocr_captcha.png" alt="captcha">
+<br><br>
+<input id="captcha-input" type="text" style="font-size:20px;padding:8px">
+<button id="check" onclick="document.getElementById('out').textContent =
+  (document.getElementById('captcha-input').value.toUpperCase()==='K7M9' ? 'OK' : 'WRONG')"
+  style="font-size:20px;padding:8px 16px">Check</button>
+<p id="out" style="font-size:24px"></p>
+</body></html>
