@@ -60,7 +60,7 @@ def tap(x: float, y: float, space: str = "page") -> dict:
 
 
 def key(char: str, x: float, y: float, w: float = 64,
-        h: float = 82) -> dict:
+        h: float = 63) -> dict:  # AUDIT-08: was 82 (stale Fix 21 pitch-as-height)
     """A keypress on the DRAWN Gboard (Fix 22): the real desktop Chrome
     has no on-screen keyboard, so the task types with the hardware
     keyboard while logging each keystroke with the drawn key's output

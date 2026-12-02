@@ -1,4 +1,10 @@
-"""Mobile Shorts Fix 23 test (LOCAL ONLY) — Pixel 7, dark Chrome matched
+"""MERGED wave2-8: code-behaviour + code-keyboard versions of this task.
+Behaviour side is the base (_hs log-normal beats, _aim Gaussian taps,
+real flicks instead of instant scrollTo, delay=0 retype); keyboard side
+contributes the word-boundary space pause in the per-key cadence.
+See wave2/merged/README.md for every divergence.
+
+Mobile Shorts Fix 23 test (LOCAL ONLY) — Pixel 7, dark Chrome matched
 to Khizar's REAL phone screenshots (720x1640, dark mode), pixel-faithful
 pass: exact hex colours, x0.78 vertical scale, real icon shapes.
 
@@ -68,7 +74,24 @@ Then convert with core/mobile_overlay.py --events/--cards (MOBILE_SETUP.md).
 from __future__ import annotations
 
 import json
+import random
 import time
+
+
+def _hs(median: float) -> None:
+    """Log-normal human beat replacing this task's FIXED sleeps
+    (3.5 / 3.0 / 2.0 / 1.5 / 1.0 / 0.8 s exactly, identical every run —
+    a metronome timeline is the easiest tell in the whole video)."""
+    time.sleep(min(4.0, max(0.25, random.lognormvariate(
+        __import__("math").log(median), 0.30))))
+
+
+def _aim(box: dict) -> tuple[float, float]:
+    """Gaussian aim inside a box — replaces the EXACT-CENTRE taps
+    (box/2, box/2) used for the result, English and Felidae links."""
+    gx = min(0.9, max(0.1, random.gauss(0.5, 0.12)))
+    gy = min(0.9, max(0.1, random.gauss(0.5, 0.14)))
+    return box["x"] + box["width"] * gx, box["y"] + box["height"] * gy
 from pathlib import Path
 
 from core import touchlog
@@ -145,7 +168,7 @@ def _dismiss_donation(page) -> None:
             loc.wait_for(state="visible", timeout=1200)
             loc.click(timeout=1200)
             print(f"[fix23] donation dismissed via {sel}")
-            time.sleep(1.0)
+            _hs(0.95)
             return
         except Exception:
             continue
@@ -201,7 +224,7 @@ def run(bot) -> None:
             landed = False
         if landed:
             break
-        time.sleep(2.0)
+        _hs(1.9)
     assert landed, f"did not land on google: {page.url!r}"
     _dark_mode(page)
     vp = page.evaluate("[window.innerWidth, window.innerHeight]")
@@ -240,7 +263,7 @@ def run(bot) -> None:
     # --- 1. New Tab Page (drawn window, 3.5s — Fix 22: tighter, less dead air) ---
     print("[fix23] NTP window")
     touchlog.win_open("ntp")
-    time.sleep(3.5)
+    _hs(3.2)
     touchlog.win_close("ntp")
 
     # --- 2. Tap search pill -> suggestions + keyboard, type wikipedia ---
@@ -281,11 +304,27 @@ def run(bot) -> None:
                 cx, cy, w, h = key_center(ch)
                 touchlog.key(ch, cx, cy, w, h)
                 page.keyboard.press(ch)
-                time.sleep(0.30)  # human pace: ~3 frames per key at 10fps
+                # MERGE (wave2-8) CONFLICT RESOLVED: both sides replaced
+                # the original fixed sleep(0.30)/key at this exact line.
+                #  - behaviour: log-normal per-key, median ~180ms,
+                #    clamp 0.09-0.65s (kept as the base distribution --
+                #    a uniform range has hard floor/ceiling, log-normal
+                #    matches the behaviour report's timing model and
+                #    human.py's human_delay/_hs in this same merge).
+                #  - keyboard: uniform 0.22-0.42s PLUS an explicit
+                #    word-boundary pause after a space (kept: the extra
+                #    +0.10-0.30s after " " -- behaviour's comment claimed
+                #    word-boundary pauses but its one-liner had none).
+                # Keyboard's uniform base itself is NOT kept (superseded
+                # by the log-normal, above); its space pause is.
+                _dt = min(0.65, max(0.09, random.lognormvariate(-1.55, 0.38)))
+                if ch == " ":
+                    _dt += random.uniform(0.10, 0.30)
+                time.sleep(_dt)
             gcx, gcy, gw, gh = key_center("go")
             touchlog.key("go", gcx, gcy, gw, gh)
             page.keyboard.press("Enter")
-            time.sleep(0.8)
+            _hs(0.75)
         except Exception as exc:
             print(f"[fix23] per-key typing failed: {exc}")
         # verify the real box actually got the text (Fix 20/21: the
@@ -296,7 +335,8 @@ def run(bot) -> None:
             if val != "wikipedia":
                 print("[fix23] box value wrong, retyping with type()")
                 box.click(timeout=5000)
-                page.keyboard.type("wikipedia", delay=120)
+                page.keyboard.type("wikipedia", delay=0)  # fixed delay=120ms is a robot signature; per-key log-normal loop above is the only typing path
+                # MERGE (wave2-8): keyboard side kept the original delay=120 here; behaviour side's delay=0 wins -- a fixed 120ms interval is itself a metronome, and the log-normal loop above is the human path.
                 page.keyboard.press("Enter")
         except Exception as exc:
             print(f"[fix23] box verify failed: {exc}")
@@ -328,11 +368,11 @@ def run(bot) -> None:
         touchlog.domain("google.com/search?q=wikipedia")
         touchlog.tab_count(2)
         print("[fix23] results page: swipe + read")
-        time.sleep(2.0)
+        _hs(1.9)
         bot.swipe(0, -400)
-        time.sleep(1.0)
+        _hs(0.95)
         bot.swipe(0, -400)
-        time.sleep(2.0)
+        _hs(1.9)
         _shot(page, "results.png")
         cards.append({"title": "Wikipedia - Google Search",
                       "domain": "google.com", "image": "results.png",
@@ -361,8 +401,7 @@ def run(bot) -> None:
                 # with no ripple at all (finger tap with no circle).
                 lbox = _stable_box(target)
                 if lbox:
-                    touchlog.tap(lbox["x"] + lbox["width"] / 2,
-                                 lbox["y"] + lbox["height"] / 2)
+                    touchlog.tap(*_aim(lbox))
                 target.click(timeout=10000)
             except Exception as exc:
                 print(f"[fix23] result click failed: {exc}")
@@ -391,9 +430,9 @@ def run(bot) -> None:
     # screenshot BEFORE swiping: the top of the page shows the language
     # links (his screenshot 2); after a swipe the donation banner covers it
     _shot(page, "wiki.png")
-    time.sleep(2.0)
+    _hs(1.9)
     bot.swipe(0, -300)
-    time.sleep(1.0)
+    _hs(0.95)
     cards.append({"title": "Wikipedia", "domain": "wikipedia.org",
                   "image": "wiki.png", "favicon": ("W", (120, 120, 120))})
 
@@ -442,15 +481,15 @@ def run(bot) -> None:
         page.wait_for_selector("#firstHeading", timeout=8000)
     except Exception:
         pass
-    time.sleep(1.5)
+    _hs(1.4)
     _dark_mode(page)
     print("[fix23] Cat page:", page.url[:70])
     _dismiss_donation(page)
-    time.sleep(2.0)
+    _hs(1.9)
     bot.swipe(0, -400)
-    time.sleep(1.0)
+    _hs(0.95)
     bot.swipe(0, -400)
-    time.sleep(2.0)
+    _hs(1.9)
     _shot(page, "cat.png")
     cards.append({"title": "Cat - Wikipedia", "domain": "en.wikipedia.org",
                   "image": "cat.png", "favicon": ("W", (120, 120, 120))})
@@ -462,16 +501,20 @@ def run(bot) -> None:
     navigated = False
     for attempt in (1, 2):
         top = loc.evaluate("el => el.getBoundingClientRect().top + window.scrollY")
-        page.evaluate(f"window.scrollTo({{top: {top} - 300, behavior: 'instant'}})")
+        # was scrollTo(behavior:'instant'): a 1-frame teleport no finger
+        # can produce. Bring the link up with real flicks instead.
+        for _ in range(3):
+            if loc.bounding_box() and loc.bounding_box()["y"] < 560:
+                break
+            bot.swipe(0, -450)
         page.wait_for_timeout(1000)
         box = _stable_box(loc)
         assert box, "no bounding box for Felidae link"
         if box["y"] > 580:
-            page.evaluate(f"window.scrollBy({{top: {box['y'] - 300}, behavior: 'instant'}})")
+            bot.swipe(0, -int(box["y"] - 300))
             page.wait_for_timeout(800)
             box = _stable_box(loc)
-        cx = box["x"] + box["width"] / 2
-        cy = box["y"] + box["height"] / 2
+        cx, cy = _aim(box)
         print(f"[fix23] tapping Felidae link at ({cx:.0f}, {cy:.0f}) "
               f"(attempt {attempt})")
         touchlog.tap(cx, cy)
@@ -500,13 +543,13 @@ def run(bot) -> None:
     _dark_mode(page)
     _dismiss_donation(page)  # banner also appears on article pages
     touchlog.save("data/touch_events_partial.json")
-    time.sleep(2.0)
+    _hs(1.9)
 
     # --- Felidae: swipe + read, then card shot ---
     print("[fix23] swipe scroll on Felidae")
     bot.swipe(0, -400)
-    time.sleep(1.0)
-    time.sleep(2.0)
+    _hs(0.95)
+    _hs(1.9)
     _shot(page, "felidae.png")
     cards.append({"title": "Felidae - Wikipedia",
                   "domain": "en.wikipedia.org", "image": "felidae.png",
@@ -525,30 +568,30 @@ def run(bot) -> None:
     except Exception as exc:
         print(f"[fix23] go_back failed: {exc}")
     touchlog.domain("en.wikipedia.org")
-    time.sleep(1.5)
+    _hs(1.4)
     bot.swipe(0, -300)
-    time.sleep(1.0)
+    _hs(0.95)
 
     # --- 6. 3-dot menu panel (drawn window, 3s — Fix 22: tighter) ---
     print("[fix23] opening 3-dot menu")
     touchlog.tap(*MENU_BUTTON, space="out")
     touchlog.win_open("menu")
-    time.sleep(3.0)
+    _hs(2.8)
     touchlog.tap(100.0, 600.0, space="out")  # tap dimmed area to close
     touchlog.win_close("menu")
-    time.sleep(1.0)
+    _hs(0.95)
 
     # --- 7. Tab switcher (drawn, 4 most-recent cards, 3s) ---
     print("[fix23] opening tab switcher")
     touchlog.tabs_open(*TAB_BUTTON)
-    time.sleep(3.0)
+    _hs(2.8)
     touchlog.tabs_close(card=0, x=FELIDAE_CARD[0], y=FELIDAE_CARD[1])
     print("[fix23] tab switcher closed, Felidae selected")
 
     # --- final swipe + read, then stop promptly ---
     bot.swipe(0, -500)
-    time.sleep(1.0)
-    time.sleep(2.0)
+    _hs(0.95)
+    _hs(1.9)
 
     out = recorder.stop()
     ts = time.strftime("%Y%m%d_%H%M%S")

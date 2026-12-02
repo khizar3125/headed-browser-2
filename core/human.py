@@ -1,4 +1,9 @@
-"""Advanced human-behavior engine.
+"""MERGED wave2-8: code-behaviour/human.py + code-keyboard/human.py.
+Behaviour side is the base (fling/finger-patch/force-ramp/Gaussian aim/
+log-normal delay); keyboard side contributes only the QWERTY-adjacency
+typo model in HumanTyping.type_focused. See wave2/merged/README.md.
+
+Advanced human-behavior engine.
 
 What behavioral anti-bot checks look for and what this engine does about it:
 
@@ -45,8 +50,37 @@ def _page_size(page: Page) -> tuple[int, int]:
 
 
 def _ease_in_out(t: float) -> float:
-    # smootherstep
+    # smootherstep — OK for a deliberate mouse glide / slow drag only.
+    # NEVER for a flick: it decelerates to v=0 before lift, so Chromium
+    # generates no fling and the page stops dead at finger-lift (tell #B2).
     return t * t * t * (t * (t * 6 - 15) + 10)
+
+
+def _ease_out_fling(t: float) -> float:
+    """Android/Chromium fling warp: v(1) != 0 at lift (easeOutQuad family,
+    cubic-bezier(0.25, 0.46, 0.45, 0.94) approx.). Position warp only;
+    the matching per-step intervals are generated in HumanTouch.swipe."""
+    return 1.0 - (1.0 - t) ** 2.2
+
+
+def human_delay(median: float = 0.35, sigma: float = 0.35,
+                lo: float = 0.08, hi: float = 2.5) -> float:
+    """Log-normal inter-action delay. Uniform(a, b) is a tell: it has a
+    hard floor/ceiling and a flat histogram over many actions; human
+    reaction times are log-normal (median ~250-400 ms, long right tail,
+    ~5% > 1 s 'distracted' beats)."""
+    return min(hi, max(lo, random.lognormvariate(math.log(median), sigma)))
+
+
+def _finger_patch() -> dict:
+    """Real finger contact patch: an ellipse, not a mathematical point.
+    At 412 CSS-px wide / ~2.6 dpr a fingertip is radiusX 11-19 CSS px,
+    radiusY 9-16 CSS px, rotated -30..+30 deg. CDP points sent without
+    radiusX/radiusY report a 0-area contact — a hard automation tell in
+    the TouchEvent itself (radiusX/radiusY == 0/1 on a real phone)."""
+    return {"radiusX": random.uniform(11, 19),
+            "radiusY": random.uniform(9, 16),
+            "rotationAngle": random.uniform(-30, 30)}
 
 
 class HumanMouse:
@@ -233,15 +267,24 @@ class HumanTouch:
         if not cdp:
             return
         x, y = points[0]
+        patch = _finger_patch()
+        # Force RAMPS 0 -> peak over the first 20-40 ms of contact and
+        # releases over the last ~15 ms. Independent uniform(0.7, 1.0)
+        # per event is physically impossible (force cannot teleport).
         cdp.send("Input.dispatchTouchEvent", {
             "type": "touchStart",
-            "touchPoints": [{"x": x, "y": y, "id": 1, "force": random.uniform(0.7, 1.0)}],
+            "touchPoints": [{"x": x, "y": y, "id": 1,
+                             "force": random.uniform(0.15, 0.35), **patch}],
         })
         time.sleep(down_ms / 1000)
-        for (px, py), ms in zip(points[1:], move_ms):
+        n = max(1, len(move_ms))
+        for k, ((px, py), ms) in enumerate(zip(points[1:], move_ms)):
+            ramp = min(1.0, 0.3 + 0.7 * (k + 1) / n)
             cdp.send("Input.dispatchTouchEvent", {
                 "type": "touchMove",
-                "touchPoints": [{"x": px, "y": py, "id": 1, "force": random.uniform(0.7, 1.0)}],
+                "touchPoints": [{"x": px, "y": py, "id": 1,
+                                 "force": random.uniform(0.75, 1.0) * ramp,
+                                 **patch}],
             })
             time.sleep(ms / 1000)
         cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
@@ -250,11 +293,19 @@ class HumanTouch:
         """Human tap: finger lands slightly off-center, with a natural pre-touch delay."""
         x += random.uniform(-3, 3)
         y += random.uniform(-3, 3)
-        time.sleep(random.uniform(0.05, 0.25))
+        time.sleep(human_delay(median=0.18, lo=0.05, hi=0.9))
         # FIX 19: log the real tap point + time so the converter can draw
         # the phone touch ripple at exactly this spot.
         _log_tap(x, y)
-        self._touch_sequence([(x, y)], down_ms=int(random.uniform(50, 120)), move_ms=[])
+        # Real taps: contact 55-95 ms (median ~70; >120 ms risks becoming
+        # a long-press / context menu on Chrome) and, ~30% of the time, a
+        # 1-3 px slip while the finger is down. A zero-move, zero-radius
+        # touchStart->touchEnd pair never occurs on hardware.
+        pts = [(x, y)]
+        if random.random() < 0.30:
+            pts.append((x + random.uniform(-3, 3), y + random.uniform(-2, 2)))
+        self._touch_sequence(pts, down_ms=int(random.uniform(55, 95)),
+                             move_ms=[int(random.uniform(18, 32))] * (len(pts) - 1))
         time.sleep(random.uniform(0.08, 0.25))
 
     def tap_locator(self, locator: Locator) -> bool:
@@ -265,8 +316,13 @@ class HumanTouch:
             return False
         if not box:
             return False
-        self.tap(box["x"] + box["width"] * random.uniform(0.4, 0.6),
-                 box["y"] + box["height"] * random.uniform(0.4, 0.6))
+        # Gaussian aim (sigma ~8% of size), clamped inside the box —
+        # uniform(0.4, 0.6) can never land in the outer 80% of a target,
+        # and uniform(0.35, 0.65) in HumanMouse has the same flaw. Real
+        # taps cluster centrally but DO land near edges (~8% outer quartile).
+        gx = min(0.92, max(0.08, random.gauss(0.5, 0.13)))
+        gy = min(0.92, max(0.08, random.gauss(0.5, 0.15)))
+        self.tap(box["x"] + box["width"] * gx, box["y"] + box["height"] * gy)
         return True
 
     def swipe(self, dx: float, dy: float, start: tuple[float, float] | None = None) -> None:
@@ -280,15 +336,25 @@ class HumanTouch:
         sx = start[0] if start else self.vx * random.uniform(0.3, 0.7)
         sy = start[1] if start else self.vy * random.uniform(0.4, 0.7)
         dist = math.hypot(dx, dy)
-        steps = max(8, int(dist / random.uniform(12, 22)))
+        # Flick, not a drag: 8-13 ms steps (~90-120 Hz digitiser rate),
+        # position warped by _ease_out_fling so the finger is still moving
+        # at lift and Chromium's own fling spline carries the page a
+        # further ~0.5-2.5x the finger distance over 600-1500 ms.
+        # OLD CODE: smootherstep to v=0 + independent uniform(10, 35) ms
+        # intervals = stepwise, jittery velocity and zero momentum.
+        steps = max(10, int(dist / random.uniform(7, 12)))
         pts: list[tuple[float, float]] = [(sx, sy)]
         for i in range(1, steps + 1):
-            t = _ease_in_out(i / steps)
-            px = sx + dx * t + random.uniform(-1.5, 1.5)
-            py = sy + dy * t + random.uniform(-1.5, 1.5)
+            t = _ease_out_fling(i / steps)
+            px = sx + dx * t + random.uniform(-1.2, 1.2)
+            py = sy + dy * t + random.uniform(-1.2, 1.2)
             pts.append((px, py))
-        move_ms = [int(random.uniform(10, 35)) for _ in pts[1:]]
-        down_ms = int(random.uniform(40, 90))
+        # Intervals TREND 16 -> 8 ms (accelerating finger) with only
+        # +-2 ms noise; never independent uniform draws.
+        move_ms = [max(6, int(16 - 8 * (k / max(1, steps - 1))
+                             + random.uniform(-2, 2)))
+                   for k in range(steps)]
+        down_ms = int(random.uniform(25, 50))  # finger already moving shortly after contact on a flick
         # FIX 19: log the real swipe path + timing so the converter can draw
         # the ripple following the finger.
         _log_swipe(pts[0][0], pts[0][1], pts[-1][0], pts[-1][1],
@@ -336,7 +402,19 @@ class HumanTyping:
         typed = ""
         for i, ch in enumerate(text):
             if typed and random.random() < 0.025 and ch.isalpha():
-                wrong = random.choice("qwertyuiopasdfghjklzxcvbnm")
+                # MERGE (wave2-8): keyboard side's only human.py fix, kept.
+                # AUDIT-08: fat-finger errors hit QWERTY NEIGHBOURS, not a
+                # uniform-random letter (was: any of a-z, e.g. e->z).
+                # No conflict with the behaviour side here: behaviour left
+                # this line at the original; its fixes are elsewhere
+                # (fling, finger patch, force ramp, Gaussian aim).
+                _adj = {"q":"wa","w":"qeas","e":"wrds","r":"etdf","t":"ryfg",
+                        "y":"tugh","u":"yihj","i":"uojk","o":"ipkl","p":"ol",
+                        "a":"qwsz","s":"awedxz","d":"serfcx","f":"drtgcv",
+                        "g":"ftyhbv","h":"gyujnb","j":"huiknm","k":"jiolm",
+                        "l":"kop","z":"asx","x":"zsdc","c":"xdfv","v":"cfgb",
+                        "b":"vghn","n":"bhjm","m":"njk"}
+                wrong = random.choice(_adj.get(ch.lower(), "e"))
                 self.page.keyboard.type(wrong, delay=random.uniform(50, 110))
                 time.sleep(random.uniform(0.15, 0.45))
                 self.page.keyboard.press("Backspace")
